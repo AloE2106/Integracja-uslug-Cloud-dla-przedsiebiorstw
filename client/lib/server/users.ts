@@ -2,45 +2,47 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./firebase";
-
 export type UserRecord = {
-  email: string;
   username: string;
+  usernameLower: string;
   passwordHash: string;
 };
 
-export class EmailTakenError extends Error {}
+export class UsernameTakenError extends Error {}
 
-function emailDocId(email: string): string {
-  return createHash("sha256").update(email).digest("hex");
+function usernameDocId(username: string): string {
+  return createHash("sha256")
+    .update(username.trim().toLowerCase())
+    .digest("hex");
 }
 
 export async function createUser(
-  email: string,
   username: string,
   passwordHash: string
 ) {
+  const cleanUsername = username.trim();
+  const usernameLower = cleanUsername.toLowerCase();
   const userRef = db.collection("users").doc();
-  const emailRef = db.collection("emailIndex").doc(emailDocId(email));
+  const usernameRef = db.collection("usernameIndex").doc(usernameDocId(cleanUsername));
 
   await db.runTransaction(async (tx) => {
-    const existing = await tx.get(emailRef);
-    if (existing.exists) throw new EmailTakenError("E-mail zajęty");
+    const existing = await tx.get(usernameRef);
+    if (existing.exists) throw new UsernameTakenError("Nazwa użytkownika zajęta");
 
     tx.create(userRef, {
-      email,
-      username,
+      username: cleanUsername,
+      usernameLower,
       passwordHash,
       createdAt: FieldValue.serverTimestamp(),
     });
-    tx.create(emailRef, { userId: userRef.id });
+    tx.create(usernameRef, { userId: userRef.id });
   });
 
-  return { id: userRef.id, email, username };
+  return { id: userRef.id, username: cleanUsername };
 }
 
-export async function findUserByEmail(email: string) {
-  const idx = await db.collection("emailIndex").doc(emailDocId(email)).get();
+export async function findUserByUsername(username: string) {
+  const idx = await db.collection("usernameIndex").doc(usernameDocId(username)).get();
   const userId = idx.get("userId") as string | undefined;
   if (!userId) return null;
   return getUserById(userId);

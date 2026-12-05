@@ -1,6 +1,44 @@
+"use client"
+
+import { FormEvent, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 
 export default function Page() {
+  const router = useRouter()
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
+  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError("")
+    setLoading(true)
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      })
+      const data = await res.json()
+
+      if (!res.ok) {
+        setError(data.error ?? "Nie udało się zalogować.")
+        return
+      }
+
+      router.push("/weather")
+      router.refresh()
+    } catch {
+      setError("Błąd połączenia z serwerem.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <main className="relative flex min-h-svh items-center justify-center overflow-hidden bg-slate-950 px-4 py-12 text-white sm:px-6">
       <div aria-hidden="true" className="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-sky-500/20 blur-3xl" />
@@ -22,22 +60,50 @@ export default function Page() {
           <p className="mt-2 text-sm leading-6 text-slate-400">Zaloguj się, aby zarządzać swoimi usługami w chmurze.</p>
         </div>
 
-        <form className="space-y-5">
+        <form className="space-y-5" onSubmit={handleSubmit}>
           <div className="space-y-2">
             <label htmlFor="username" className="text-sm font-medium text-slate-200">Nazwa użytkownika</label>
-            <input id="username" name="username" type="text" autoComplete="username" placeholder="Wpisz nazwę użytkownika" className="h-12 w-full rounded-xl border border-white/10 bg-slate-900/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20" />
+            <input
+              id="username"
+              name="username"
+              type="text"
+              required
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Wpisz nazwę użytkownika"
+              className="h-12 w-full rounded-xl border border-white/10 bg-slate-900/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
+            />
           </div>
 
           <div className="space-y-2">
             <label htmlFor="password" className="text-sm font-medium text-slate-200">Hasło</label>
-            <input id="password" name="password" type="password" autoComplete="current-password" placeholder="Wpisz hasło" className="h-12 w-full rounded-xl border border-white/10 bg-slate-900/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20" />
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Wpisz hasło"
+              className="h-12 w-full rounded-xl border border-white/10 bg-slate-900/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
+            />
           </div>
 
-          <div className="-mt-1 text-right">
-            <a href="#" className="text-sm text-sky-300 transition hover:text-sky-200">Nie pamiętam hasła</a>
-          </div>
+          {error && (
+            <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+              {error}
+            </p>
+          )}
 
-          <Button type="submit" className="h-12 w-full rounded-xl bg-sky-400 text-sm font-semibold text-slate-950 hover:bg-sky-300">Zaloguj się</Button>
+          <Button
+            type="submit"
+            disabled={loading}
+            className="h-12 w-full rounded-xl bg-sky-400 text-sm font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
+          >
+            {loading ? "Logowanie…" : "Zaloguj się"}
+          </Button>
         </form>
 
         <div className="my-6 flex items-center gap-4 text-xs text-slate-500">
@@ -48,9 +114,17 @@ export default function Page() {
 
         <div className="space-y-3 text-center">
           <p className="text-sm text-slate-400">
-            Nie masz jeszcze konta? <a href="#" className="font-medium text-sky-300 transition hover:text-sky-200">Zarejestruj się</a>
+            Nie masz jeszcze konta?{" "}
+            <Link href="/register" className="font-medium text-sky-300 transition hover:text-sky-200">
+              Zarejestruj się
+            </Link>
           </p>
-          <a href="#" className="inline-block py-1 text-sm text-slate-300 underline decoration-slate-600 underline-offset-4 transition hover:text-white">Przejdź do strony jako gość</a>
+          <Link
+            href="/weather"
+            className="inline-block py-1 text-sm text-slate-300 underline decoration-slate-600 underline-offset-4 transition hover:text-white"
+          >
+            Przejdź do strony jako gość
+          </Link>
         </div>
       </section>
     </main>
