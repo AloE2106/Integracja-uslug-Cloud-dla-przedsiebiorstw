@@ -2,18 +2,57 @@ import { Button } from "@/components/ui/button"
 
 export default function Page() {
   return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
+    <main className="relative flex min-h-svh items-center justify-center overflow-hidden bg-slate-950 px-4 py-12 text-white sm:px-6">
+      <div aria-hidden="true" className="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-sky-500/20 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-48 -right-32 h-[28rem] w-[28rem] rounded-full bg-indigo-500/20 blur-3xl" />
+
+      <section className="relative w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.06] p-7 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-10">
+        <div className="mb-9 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-400/15 text-sky-300">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6">
+              <path d="M7.5 18.5h9a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 6.2 9a4.8 4.8 0 0 0 1.3 9.5Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+          <span className="text-lg font-semibold tracking-tight">Cloud<span className="text-sky-300">Connect</span></span>
         </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
+
+        <div className="mb-8">
+          <p className="mb-2 text-sm font-medium text-sky-300">Witaj ponownie</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Zaloguj się</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Zaloguj się, aby zarządzać swoimi usługami w chmurze.</p>
         </div>
-      </div>
-    </div>
+
+        <form className="space-y-5">
+          <div className="space-y-2">
+            <label htmlFor="username" className="text-sm font-medium text-slate-200">Nazwa użytkownika</label>
+            <input id="username" name="username" type="text" autoComplete="username" placeholder="Wpisz nazwę użytkownika" className="h-12 w-full rounded-xl border border-white/10 bg-slate-900/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20" />
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="password" className="text-sm font-medium text-slate-200">Hasło</label>
+            <input id="password" name="password" type="password" autoComplete="current-password" placeholder="Wpisz hasło" className="h-12 w-full rounded-xl border border-white/10 bg-slate-900/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20" />
+          </div>
+
+          <div className="-mt-1 text-right">
+            <a href="#" className="text-sm text-sky-300 transition hover:text-sky-200">Nie pamiętam hasła</a>
+          </div>
+
+          <Button type="submit" className="h-12 w-full rounded-xl bg-sky-400 text-sm font-semibold text-slate-950 hover:bg-sky-300">Zaloguj się</Button>
+        </form>
+
+        <div className="my-6 flex items-center gap-4 text-xs text-slate-500">
+          <span className="h-px flex-1 bg-white/10" />
+          lub
+          <span className="h-px flex-1 bg-white/10" />
+        </div>
+
+        <div className="space-y-3 text-center">
+          <p className="text-sm text-slate-400">
+            Nie masz jeszcze konta? <a href="#" className="font-medium text-sky-300 transition hover:text-sky-200">Zarejestruj się</a>
+          </p>
+          <a href="#" className="inline-block py-1 text-sm text-slate-300 underline decoration-slate-600 underline-offset-4 transition hover:text-white">Przejdź do strony jako gość</a>
+        </div>
+      </section>
+    </main>
   )
 }
