@@ -37,7 +37,7 @@ export const sessionCookie = {
   maxAge: WEEK_SECONDS,
   options: {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.APP_ORIGIN?.startsWith("https://") ?? false,
     sameSite: "lax" as const,
     path: "/",
     maxAge: WEEK_SECONDS,
