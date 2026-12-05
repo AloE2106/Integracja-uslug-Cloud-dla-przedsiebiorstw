@@ -26,6 +26,41 @@ type WeatherResult = {
 
 type WeatherTheme = "rain" | "snow" | "clear" | "cloudy"
 
+const GUEST_DAILY_LIMIT = 3
+const GUEST_LIMIT_STORAGE_KEY = "cloudweather_guest_searches_v1"
+
+function getTodayKey(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function readGuestSearchedCities(): string[] {
+  if (typeof window === "undefined") return []
+  try {
+    const raw = window.localStorage.getItem(GUEST_LIMIT_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as { date?: string; cities?: string[] }
+    if (parsed.date !== getTodayKey() || !Array.isArray(parsed.cities)) {
+      window.localStorage.removeItem(GUEST_LIMIT_STORAGE_KEY)
+      return []
+    }
+    return parsed.cities
+  } catch {
+    return []
+  }
+}
+
+function saveGuestSearchedCities(cities: string[]) {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(
+      GUEST_LIMIT_STORAGE_KEY,
+      JSON.stringify({ date: getTodayKey(), cities })
+    )
+  } catch {
+    // ignorujemy błędy storage (np. tryb prywatny)
+  }
+}
+
 function getWeatherTheme(code: number | null): WeatherTheme {
   if (code === null) return "cloudy"
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow"
@@ -56,25 +91,25 @@ function formatHour(isoTime: string): string {
 }
 
 const RAIN_DROPS = [
-  { left: "7%", delay: "0s", duration: "0.75s", opacity: 0.45 },
-  { left: "16%", delay: "0.2s", duration: "0.85s", opacity: 0.35 },
-  { left: "26%", delay: "0.45s", duration: "0.7s", opacity: 0.5 },
-  { left: "37%", delay: "0.1s", duration: "0.9s", opacity: 0.3 },
-  { left: "48%", delay: "0.35s", duration: "0.78s", opacity: 0.45 },
-  { left: "59%", delay: "0.55s", duration: "0.82s", opacity: 0.38 },
-  { left: "70%", delay: "0.15s", duration: "0.72s", opacity: 0.48 },
-  { left: "81%", delay: "0.4s", duration: "0.88s", opacity: 0.35 },
-  { left: "91%", delay: "0.25s", duration: "0.76s", opacity: 0.42 },
+  { left: "8%", delay: "0s", duration: "0.75s", opacity: 0.45 },
+  { left: "18%", delay: "0.2s", duration: "0.85s", opacity: 0.35 },
+  { left: "28%", delay: "0.45s", duration: "0.7s", opacity: 0.5 },
+  { left: "39%", delay: "0.1s", duration: "0.9s", opacity: 0.3 },
+  { left: "50%", delay: "0.35s", duration: "0.78s", opacity: 0.45 },
+  { left: "61%", delay: "0.55s", duration: "0.82s", opacity: 0.38 },
+  { left: "72%", delay: "0.15s", duration: "0.72s", opacity: 0.48 },
+  { left: "82%", delay: "0.4s", duration: "0.88s", opacity: 0.35 },
+  { left: "90%", delay: "0.25s", duration: "0.76s", opacity: 0.42 },
 ]
 
 const SNOW_FLAKES = [
-  { left: "9%", size: "6px", delay: "0s", duration: "4.8s", opacity: 0.7 },
-  { left: "21%", size: "4px", delay: "1.2s", duration: "5.6s", opacity: 0.55 },
-  { left: "34%", size: "7px", delay: "0.6s", duration: "4.4s", opacity: 0.75 },
-  { left: "47%", size: "5px", delay: "2.1s", duration: "6s", opacity: 0.6 },
-  { left: "61%", size: "6px", delay: "0.9s", duration: "5.1s", opacity: 0.68 },
-  { left: "74%", size: "4px", delay: "1.7s", duration: "5.8s", opacity: 0.5 },
-  { left: "86%", size: "7px", delay: "0.3s", duration: "4.7s", opacity: 0.72 },
+  { left: "10%", size: "6px", delay: "0s", duration: "4.8s", opacity: 0.7 },
+  { left: "22%", size: "4px", delay: "1.2s", duration: "5.6s", opacity: 0.55 },
+  { left: "35%", size: "7px", delay: "0.6s", duration: "4.4s", opacity: 0.75 },
+  { left: "48%", size: "5px", delay: "2.1s", duration: "6s", opacity: 0.6 },
+  { left: "62%", size: "6px", delay: "0.9s", duration: "5.1s", opacity: 0.68 },
+  { left: "75%", size: "4px", delay: "1.7s", duration: "5.8s", opacity: 0.5 },
+  { left: "85%", size: "7px", delay: "0.3s", duration: "4.7s", opacity: 0.72 },
 ]
 
 const CLOUD_LAYERS = [
@@ -91,11 +126,18 @@ export default function WeatherPage() {
   const [query, setQuery] = useState("Katowice")
   const [weather, setWeather] = useState<WeatherResult | null>(null)
   const [favorites, setFavorites] = useState<string[]>(["Katowice"])
+  const [guestSearchedCities, setGuestSearchedCities] = useState<string[]>([])
   const [loadingWeather, setLoadingWeather] = useState(false)
   const [error, setError] = useState("")
   const [guestNotice, setGuestNotice] = useState("")
+  const [limitReached, setLimitReached] = useState(false)
 
   const isGuest = !checkingSession && !username
+  const remainingGuestSearches = Math.max(0, GUEST_DAILY_LIMIT - guestSearchedCities.length)
+
+  useEffect(() => {
+    setGuestSearchedCities(readGuestSearchedCities())
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -106,6 +148,7 @@ export default function WeatherPage() {
         if (res.ok) {
           const data = await res.json()
           setUsername(data.user?.username ?? null)
+          setLimitReached(false)
         } else {
           setUsername(null)
         }
@@ -121,12 +164,28 @@ export default function WeatherPage() {
     }
   }, [])
 
-  async function searchCity(cityName: string) {
+  async function searchCity(cityName: string, countAgainstGuestLimit = true) {
     const trimmed = cityName.trim()
     if (!trimmed) return
 
+    const normalized = trimmed.toLowerCase()
+
+    if (isGuest && countAgainstGuestLimit) {
+      const currentSearched = readGuestSearchedCities()
+      const alreadyCounted = currentSearched.includes(normalized)
+
+      if (!alreadyCounted && currentSearched.length >= GUEST_DAILY_LIMIT) {
+        setGuestSearchedCities(currentSearched)
+        setLimitReached(true)
+        setError("")
+        setGuestNotice("")
+        return
+      }
+    }
+
     setError("")
     setGuestNotice("")
+    setLimitReached(false)
     setLoadingWeather(true)
 
     try {
@@ -138,7 +197,18 @@ export default function WeatherPage() {
         setError(data.error ?? "Nie udało się pobrać pogody.")
         return
       }
+
       setWeather(data)
+
+      if (isGuest && countAgainstGuestLimit) {
+        const currentSearched = readGuestSearchedCities()
+        const resolvedKey = String(data.city ?? trimmed).trim().toLowerCase()
+        const nextSearched = currentSearched.includes(resolvedKey)
+          ? currentSearched
+          : [...currentSearched, resolvedKey]
+        saveGuestSearchedCities(nextSearched)
+        setGuestSearchedCities(nextSearched)
+      }
     } catch {
       setError("Błąd połączenia z serwerem.")
     } finally {
@@ -147,12 +217,13 @@ export default function WeatherPage() {
   }
 
   useEffect(() => {
-    searchCity("Katowice")
+    searchCity("Katowice", false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    searchCity(query)
+    searchCity(query, true)
   }
 
   function handleToggleFavorite(cityName: string) {
@@ -180,14 +251,14 @@ export default function WeatherPage() {
           : "from-slate-800/90 via-slate-900 to-indigo-950/90 border-white/15"
 
   return (
-    <main className="relative min-h-svh overflow-hidden bg-slate-950 px-4 py-8 text-white sm:px-8">
+    <main className="relative min-h-svh overflow-x-clip bg-slate-950 px-4 py-8 text-white sm:px-8">
       <style jsx>{`
         @keyframes iosRainFall {
           0% {
             transform: translate3d(0, -24px, 0);
           }
           100% {
-            transform: translate3d(-12px, 420px, 0);
+            transform: translate3d(-12px, 380px, 0);
           }
         }
         @keyframes iosSnowFall {
@@ -195,10 +266,10 @@ export default function WeatherPage() {
             transform: translate3d(0, -20px, 0);
           }
           50% {
-            transform: translate3d(14px, 200px, 0);
+            transform: translate3d(10px, 180px, 0);
           }
           100% {
-            transform: translate3d(-10px, 420px, 0);
+            transform: translate3d(-8px, 380px, 0);
           }
         }
         @keyframes iosCloudDrift {
@@ -238,7 +309,9 @@ export default function WeatherPage() {
               <span className="text-lg font-semibold tracking-tight">Cloud<span className="text-sky-300">Weather</span></span>
               {!checkingSession && (
                 <span className="ml-3 rounded-full border border-sky-400/30 bg-sky-400/10 px-2.5 py-0.5 text-xs font-medium text-sky-300">
-                  {username ? `Użytkownik: ${username}` : "Tryb gościa"}
+                  {username
+                    ? `Użytkownik: ${username}`
+                    : `Tryb gościa (${remainingGuestSearches}/${GUEST_DAILY_LIMIT} wyszukiwań)`}
                 </span>
               )}
             </div>
@@ -256,7 +329,7 @@ export default function WeatherPage() {
           )}
         </header>
 
-        <section className="rounded-3xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-xl sm:p-6">
+        <section className="relative z-20 rounded-3xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-xl sm:p-6">
           <form onSubmit={handleSearchSubmit} className="flex flex-col gap-3 sm:flex-row">
             <input
               type="text"
@@ -273,6 +346,45 @@ export default function WeatherPage() {
               {loadingWeather ? "Szukam…" : "Szukaj"}
             </Button>
           </form>
+
+          {isGuest && !limitReached && (
+            <p className="mt-3 text-xs text-slate-400">
+              W trybie gościa możesz sprawdzić maksymalnie <strong className="text-slate-200">{GUEST_DAILY_LIMIT} miasta dziennie</strong>. Pozostało: <strong className="text-sky-300">{remainingGuestSearches}</strong>.
+            </p>
+          )}
+
+          {limitReached && (
+            <div
+              role="alert"
+              className="mt-4 flex flex-col justify-between gap-4 rounded-2xl border border-rose-400/35 bg-rose-500/10 p-4 text-sm text-rose-100 sm:flex-row sm:items-center"
+            >
+              <div>
+                <p className="font-semibold text-rose-200">
+                  Wykorzystano dzienny limit wyszukiwań ({GUEST_DAILY_LIMIT}/{GUEST_DAILY_LIMIT}) dla konta gościa.
+                </p>
+                <p className="mt-1 text-xs text-rose-200/80">
+                  Załóż darmowe konto lub zaloguj się, aby wyszukiwać miasta bez limitu i zapisywać ulubione lokalizacje.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  onClick={() => router.push("/register")}
+                  className="h-9 rounded-xl bg-sky-400 px-4 text-xs font-semibold text-slate-950 hover:bg-sky-300"
+                >
+                  Załóż konto
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => router.push("/")}
+                  className="h-9 rounded-xl border-white/20 bg-transparent px-3.5 text-xs text-white hover:bg-white/10 hover:text-white"
+                >
+                  Zaloguj się
+                </Button>
+              </div>
+            </div>
+          )}
 
           {error && (
             <p role="alert" className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
@@ -296,7 +408,7 @@ export default function WeatherPage() {
 
         {weather && (
           <section
-            className={`relative overflow-hidden rounded-[2rem] border bg-gradient-to-b p-6 shadow-2xl backdrop-blur-2xl sm:p-8 ${cardGradientClass}`}
+            className={`relative z-10 overflow-hidden rounded-[2rem] border bg-gradient-to-b p-6 shadow-2xl backdrop-blur-2xl sm:p-8 ${cardGradientClass}`}
           >
             {theme === "clear" && (
               <div
@@ -306,13 +418,13 @@ export default function WeatherPage() {
             )}
 
             {theme === "cloudy" && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]">
                 {CLOUD_LAYERS.map((cloud, index) => (
                   <svg
                     key={index}
                     viewBox="0 0 240 90"
                     fill="none"
-                    className="ios-cloud-drift absolute text-white"
+                    className="ios-cloud-drift absolute max-w-[42%] text-white"
                     style={{
                       top: cloud.top,
                       left: cloud.left,
@@ -332,7 +444,7 @@ export default function WeatherPage() {
             )}
 
             {theme === "rain" && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]">
                 {RAIN_DROPS.map((drop, index) => (
                   <span
                     key={index}
@@ -349,7 +461,7 @@ export default function WeatherPage() {
             )}
 
             {theme === "snow" && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]">
                 {SNOW_FLAKES.map((flake, index) => (
                   <span
                     key={index}
@@ -470,7 +582,7 @@ export default function WeatherPage() {
                   type="button"
                   onClick={() => {
                     setQuery(city)
-                    searchCity(city)
+                    searchCity(city, true)
                   }}
                   className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-3.5 py-1.5 text-sm font-medium text-sky-200 transition hover:bg-sky-400/20"
                 >
