@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
       .slice(0, 8)
 
     return NextResponse.json({
+      cityId: typeof place.id === "number" ? place.id : null,
       city: place.name,
       country: place.country ?? "",
       temperature: current?.temperature_2m ?? null,

@@ -12,6 +12,7 @@ type HourlyItem = {
 }
 
 type WeatherResult = {
+  cityId: number | null
   city: string
   country: string
   temperature: number | null
@@ -22,6 +23,12 @@ type WeatherResult = {
   tempMax: number | null
   tempMin: number | null
   hourly: HourlyItem[]
+}
+
+type FavoriteItem = {
+  id: string
+  cityName: string
+  country?: string
 }
 
 type WeatherTheme = "rain" | "snow" | "clear" | "cloudy"
@@ -125,7 +132,8 @@ export default function WeatherPage() {
 
   const [query, setQuery] = useState("Katowice")
   const [weather, setWeather] = useState<WeatherResult | null>(null)
-  const [favorites, setFavorites] = useState<string[]>(["Katowice"])
+  const [favorites, setFavorites] = useState<FavoriteItem[]>([])
+  const [savingFavorite, setSavingFavorite] = useState(false)
   const [guestSearchedCities, setGuestSearchedCities] = useState<string[]>([])
   const [loadingWeather, setLoadingWeather] = useState(false)
   const [error, setError] = useState("")
@@ -134,6 +142,19 @@ export default function WeatherPage() {
 
   const isGuest = !checkingSession && !username
   const remainingGuestSearches = Math.max(0, GUEST_DAILY_LIMIT - guestSearchedCities.length)
+
+  async function loadFavoritesFromApi() {
+    try {
+      const res = await fetch("/api/favorites", { cache: "no-store" })
+      if (!res.ok) return
+      const data = await res.json()
+      if (Array.isArray(data.favorites)) {
+        setFavorites(data.favorites)
+      }
+    } catch {
+      // zostawiamy pustą listę przy braku połączenia z backendem
+    }
+  }
 
   useEffect(() => {
     setGuestSearchedCities(readGuestSearchedCities())
@@ -147,18 +168,26 @@ export default function WeatherPage() {
         if (!active) return
         if (res.ok) {
           const data = await res.json()
-          setUsername(data.user?.username ?? null)
+          const loggedUser = data.user?.username ?? null
+          setUsername(loggedUser)
           setLimitReached(false)
+          if (loggedUser) {
+            await loadFavoritesFromApi()
+          }
         } else {
           setUsername(null)
+          setFavorites([])
         }
       } catch {
-        if (active) setUsername(null)
+        if (active) {
+          setUsername(null)
+          setFavorites([])
+        }
       } finally {
         if (active) setCheckingSession(false)
       }
     }
-    loadSession()
+    void loadSession()
     return () => {
       active = false
     }
@@ -217,28 +246,82 @@ export default function WeatherPage() {
   }
 
   useEffect(() => {
-    searchCity("Katowice", false)
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
+    const initialCity = params?.get("city")?.trim() || "Katowice"
+    setQuery(initialCity)
+    void searchCity(initialCity, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    searchCity(query, true)
+    void searchCity(query, true)
   }
 
-  function handleToggleFavorite(cityName: string) {
+  const matchedFavorite = weather
+    ? favorites.find(
+        (fav) =>
+          (weather.cityId !== null && fav.id === String(weather.cityId)) ||
+          fav.cityName.toLowerCase() === weather.city.toLowerCase()
+      )
+    : undefined
+
+  async function handleToggleFavorite() {
+    if (!weather) return
+
     if (isGuest) {
       setGuestNotice("Tylko zalogowany użytkownik może dodawać miasta do ulubionych.")
       return
     }
 
+    setError("")
     setGuestNotice("")
-    setFavorites((prev) =>
-      prev.includes(cityName) ? prev.filter((item) => item !== cityName) : [...prev, cityName]
-    )
+    setSavingFavorite(true)
+
+    try {
+      if (matchedFavorite) {
+        const res = await fetch(`/api/favorites?id=${encodeURIComponent(matchedFavorite.id)}`, {
+          method: "DELETE",
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          setError(data.error ?? "Nie udało się usunąć miasta z ulubionych.")
+          return
+        }
+      } else {
+        if (weather.cityId === null) {
+          setError("Brak identyfikatora miasta do zapisania.")
+          return
+        }
+        const res = await fetch("/api/favorites", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cityId: weather.cityId }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          setError(data.error ?? "Nie udało się dodać miasta do ulubionych.")
+          return
+        }
+      }
+
+      await loadFavoritesFromApi()
+    } catch {
+      setError("Błąd połączenia przy zapisie ulubionych.")
+    } finally {
+      setSavingFavorite(false)
+    }
   }
 
-  const isCurrentFavorite = weather ? favorites.includes(weather.city) : false
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" })
+    setUsername(null)
+    setFavorites([])
+    router.replace("/")
+    router.refresh()
+  }
+
+  const isCurrentFavorite = Boolean(matchedFavorite)
   const theme = weather ? getWeatherTheme(weather.weatherCode) : "cloudy"
 
   const cardGradientClass =
@@ -317,15 +400,33 @@ export default function WeatherPage() {
             </div>
           </div>
 
-          {!username && (
-            <div className="flex items-center gap-2.5">
-              <Link href="/" className="inline-flex h-10 items-center justify-center rounded-xl border border-white/15 bg-transparent px-4 text-sm text-white hover:bg-white/10 hover:text-white">
-                Zaloguj się
-              </Link>
-              <Link href="/register" className="inline-flex h-10 items-center justify-center rounded-xl bg-sky-400 px-4 text-sm font-semibold text-slate-950 hover:bg-sky-300">
-                Rejestracja
-              </Link>
-            </div>
+          {!checkingSession && (
+            username ? (
+              <div className="flex items-center gap-2.5">
+                <Link
+                  href="/favorites"
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 text-sm font-medium text-sky-200 transition hover:bg-sky-400/20"
+                >
+                  ★ Ulubione ({favorites.length})
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/15 px-3.5 text-sm text-white transition hover:bg-white/10"
+                >
+                  Wyloguj
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <Link href="/" className="inline-flex h-10 items-center justify-center rounded-xl border border-white/15 bg-transparent px-4 text-sm text-white hover:bg-white/10 hover:text-white">
+                  Zaloguj się
+                </Link>
+                <Link href="/register" className="inline-flex h-10 items-center justify-center rounded-xl bg-sky-400 px-4 text-sm font-semibold text-slate-950 hover:bg-sky-300">
+                  Rejestracja
+                </Link>
+              </div>
+            )
           )}
         </header>
 
@@ -502,7 +603,8 @@ export default function WeatherPage() {
 
                 <button
                   type="button"
-                  onClick={() => handleToggleFavorite(weather.city)}
+                  onClick={handleToggleFavorite}
+                  disabled={savingFavorite}
                   aria-disabled={isGuest}
                   className={`shrink-0 rounded-2xl border px-3.5 py-2 text-xs font-medium transition sm:text-sm ${
                     isGuest
@@ -514,9 +616,11 @@ export default function WeatherPage() {
                 >
                   {isGuest
                     ? "☆ Tylko po zalogowaniu"
-                    : isCurrentFavorite
-                      ? "★ W ulubionych"
-                      : "☆ Ulubione"}
+                    : savingFavorite
+                      ? "Zapisuję…"
+                      : isCurrentFavorite
+                        ? "★ W ulubionych"
+                        : "☆ Ulubione"}
                 </button>
               </div>
 
@@ -572,21 +676,26 @@ export default function WeatherPage() {
 
         {!isGuest && favorites.length > 0 && (
           <section className="rounded-3xl border border-white/10 bg-white/[0.06] p-6 backdrop-blur-xl">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Ulubione miasta
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Ulubione miasta
+              </h2>
+              <Link href="/favorites" className="text-xs text-sky-300 hover:underline">
+                Zarządzaj listą →
+              </Link>
+            </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              {favorites.map((city) => (
+              {favorites.map((fav) => (
                 <button
-                  key={city}
+                  key={fav.id}
                   type="button"
                   onClick={() => {
-                    setQuery(city)
-                    searchCity(city, true)
+                    setQuery(fav.cityName)
+                    void searchCity(fav.cityName, false)
                   }}
                   className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-3.5 py-1.5 text-sm font-medium text-sky-200 transition hover:bg-sky-400/20"
                 >
-                  ★ {city}
+                  ★ {fav.cityName}
                 </button>
               ))}
             </div>

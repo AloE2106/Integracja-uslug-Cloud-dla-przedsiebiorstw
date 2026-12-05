@@ -30,7 +30,7 @@ export default function Page() {
         return
       }
 
-      router.push("/register")
+      router.push("/weather")
       router.refresh()
     } catch {
       setError("Błąd połączenia z serwerem.")
