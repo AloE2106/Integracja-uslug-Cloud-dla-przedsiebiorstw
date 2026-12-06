@@ -37,6 +37,8 @@ export async function GET(req: NextRequest) {
     weatherUrl.searchParams.set("daily", "temperature_2m_max,temperature_2m_min")
     weatherUrl.searchParams.set("forecast_days", "2")
     weatherUrl.searchParams.set("timezone", "auto")
+    // Czas jako UNIX (UTC) - jednoznaczny niezależnie od strefy serwera/przeglądarki
+    weatherUrl.searchParams.set("timeformat", "unixtime")
 
     const weatherRes = await fetch(weatherUrl.toString(), { cache: "no-store" })
     if (!weatherRes.ok) {
@@ -46,7 +48,10 @@ export async function GET(req: NextRequest) {
     const weatherData = await weatherRes.json()
     const current = weatherData.current
 
-    const times: string[] = weatherData.hourly?.time ?? []
+    const times: string[] = ((weatherData.hourly?.time ?? []) as number[]).map((sec) =>
+      new Date(sec * 1000).toISOString()
+    )
+    const timezone: string = weatherData.timezone ?? "UTC"
     const temps: number[] = weatherData.hourly?.temperature_2m ?? []
     const codes: number[] = weatherData.hourly?.weather_code ?? []
 
@@ -71,6 +76,7 @@ export async function GET(req: NextRequest) {
       weatherCode: current?.weather_code ?? null,
       tempMax: weatherData.daily?.temperature_2m_max?.[0] ?? null,
       tempMin: weatherData.daily?.temperature_2m_min?.[0] ?? null,
+      timezone,
       hourly,
     })
   } catch {

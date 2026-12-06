@@ -22,6 +22,7 @@ type WeatherResult = {
   weatherCode: number | null
   tempMax: number | null
   tempMin: number | null
+  timezone?: string
   hourly: HourlyItem[]
 }
 
@@ -98,10 +99,14 @@ function describeWeatherCode(code: number | null): string {
   return "Zmienna pogoda"
 }
 
-function formatHour(isoTime: string): string {
+function formatHour(isoTime: string, timeZone?: string): string {
   const date = new Date(isoTime)
   if (Number.isNaN(date.getTime())) return isoTime
-  return date.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })
+  try {
+    return date.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone })
+  } catch {
+    return date.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })
+  }
 }
 
 const RAIN_DROPS = [
@@ -375,7 +380,9 @@ export default function WeatherPage() {
           : "from-slate-800/90 via-slate-900 to-indigo-950/90 border-white/15"
 
   return (
-    <main className="relative min-h-svh overflow-x-clip bg-slate-950 px-4 py-8 text-white sm:px-8">
+    <main className="relative isolate min-h-svh overflow-x-clip px-4 py-8 text-white sm:px-8">
+      {/* Tło przyklejone do viewportu - gradient pozostaje widoczny po przewinięciu strony (niezależnie od motywu jasny/ciemny) */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-slate-950 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950" />
       <style jsx>{`
         @keyframes iosRainFall {
           0% {
@@ -601,9 +608,10 @@ export default function WeatherPage() {
                 {CLOUD_LAYERS.map((cloud, index) => (
                   <svg
                     key={index}
-                    viewBox="0 0 240 90"
+                    viewBox="0 0 240 100"
                     fill="none"
-                    className="ios-cloud-drift absolute max-w-[42%] text-white"
+                    overflow="visible"
+                    className="ios-cloud-drift absolute max-w-[42%] overflow-visible text-white"
                     style={{
                       top: cloud.top,
                       left: cloud.left,
@@ -613,10 +621,13 @@ export default function WeatherPage() {
                       animationDelay: cloud.delay,
                     }}
                   >
-                    <path
-                      d="M52 74h136a26 26 0 0 0 2.5-51.9A38 38 0 0 0 116 14a32 32 0 0 0-60.4 10.6A24.5 24.5 0 0 0 52 74Z"
-                      fill="currentColor"
-                    />
+                    <g fill="currentColor">
+                      <circle cx="72" cy="62" r="26" />
+                      <circle cx="114" cy="46" r="34" />
+                      <circle cx="160" cy="58" r="28" />
+                      <circle cx="190" cy="68" r="18" />
+                      <rect x="52" y="62" width="154" height="24" rx="12" />
+                    </g>
                   </svg>
                 ))}
               </div>
@@ -711,13 +722,13 @@ export default function WeatherPage() {
                     {weather.hourly.map((slot, idx) => (
                       <div
                         key={slot.time}
-                        className="flex min-w-[62px] flex-col items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-2.5 py-2.5 text-center"
+                        className="flex w-[84px] shrink-0 flex-col items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-2 py-2.5 text-center"
                       >
                         <span className="text-xs font-medium text-white/80">
-                          {idx === 0 ? "Teraz" : formatHour(slot.time)}
+                          {idx === 0 ? "Teraz" : formatHour(slot.time, weather.timezone)}
                         </span>
-                        <span className="text-xs text-sky-200">
-                          {describeWeatherCode(slot.weatherCode).split(" ")[0]}
+                        <span className="break-words text-xs leading-tight text-sky-200">
+                          {describeWeatherCode(slot.weatherCode)}
                         </span>
                         <span className="text-sm font-semibold text-white">
                           {slot.temperature !== null ? `${Math.round(slot.temperature)}°` : "—"}
