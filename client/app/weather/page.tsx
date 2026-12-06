@@ -1,4 +1,4 @@
-"use client"
+​"use client"
 
 import { FormEvent, useEffect, useState } from "react"
 import Link from "next/link"
@@ -29,6 +29,13 @@ type FavoriteItem = {
   id: string
   cityName: string
   country?: string
+}
+
+type CitySuggestion = {
+  id: number
+  name: string
+  admin1?: string
+  country_code?: string
 }
 
 type WeatherTheme = "rain" | "snow" | "clear" | "cloudy"
@@ -131,6 +138,7 @@ export default function WeatherPage() {
   const [checkingSession, setCheckingSession] = useState(true)
 
   const [query, setQuery] = useState("Katowice")
+  const [cities, setCities] = useState<CitySuggestion[]>([])
   const [weather, setWeather] = useState<WeatherResult | null>(null)
   const [favorites, setFavorites] = useState<FavoriteItem[]>([])
   const [savingFavorite, setSavingFavorite] = useState(false)
@@ -193,7 +201,32 @@ export default function WeatherPage() {
     }
   }, [])
 
-  async function searchCity(cityName: string, countAgainstGuestLimit = true) {
+  // Funkcja wyszukująca podpowiedzi miast (Open-Meteo Geocoding API)
+  async function searchCitySuggestions(searchVal: string) {
+    if (searchVal.length <= 2) {
+      setCities([])
+      return
+    }
+
+    try {
+      const res = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+          searchVal
+        )}&count=20&language=en&format=json`
+      )
+      const data = await res.json()
+      if (data && Array.isArray(data.results)) {
+        setCities(data.results)
+      } else {
+        setCities([])
+      }
+    } catch {
+      setCities([])
+    }
+  }
+
+  // Funkcja pobierająca pogodę dla wybranej nazwy miasta
+  async function fetchWeatherForCity(cityName: string, countAgainstGuestLimit = true) {
     const trimmed = cityName.trim()
     if (!trimmed) return
 
@@ -245,17 +278,25 @@ export default function WeatherPage() {
     }
   }
 
+  // Kliknięcie miasta z listy podpowiedzi
+  function handleSelectCity(item: CitySuggestion) {
+    setCities([])
+    setQuery(item.name)
+    void fetchWeatherForCity(item.name, true)
+  }
+
   useEffect(() => {
     const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
     const initialCity = params?.get("city")?.trim() || "Katowice"
     setQuery(initialCity)
-    void searchCity(initialCity, false)
+    void fetchWeatherForCity(initialCity, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    void searchCity(query, true)
+    setCities([])
+    void fetchWeatherForCity(query, true)
   }
 
   const matchedFavorite = weather
@@ -431,14 +472,51 @@ export default function WeatherPage() {
         </header>
 
         <section className="relative z-20 rounded-3xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-xl sm:p-6">
-          <form onSubmit={handleSearchSubmit} className="flex flex-col gap-3 sm:flex-row">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Wpisz miasto, np. Warszawa, Zakopane, Gdańsk..."
-              className="h-12 flex-1 rounded-2xl border border-white/10 bg-slate-900/75 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
-            />
+          <form onSubmit={handleSearchSubmit} className="flex flex-col gap-3 sm:flex-row relative">
+            <div className="relative flex-1">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setQuery(val)
+                  void searchCitySuggestions(val)
+                }}
+                placeholder="Wpisz miasto, np. Warszawa, Zakopane, Gdańsk..."
+                className="h-12 w-full rounded-2xl border border-white/10 bg-slate-900/75 px-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
+              />
+
+              {/* Lista podpowiedzi miast */}
+              {cities.length > 0 && query.length > 2 && (
+                <ul className="absolute left-0 right-0 top-14 z-50 max-h-60 overflow-y-auto rounded-2xl border border-white/15 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-xl">
+                  {cities.map((item) => (
+                    <li
+                      key={item.id}
+                      onClick={() => handleSelectCity(item)}
+                      className="flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 transition hover:bg-white/10"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-white">{item.name}</span>
+                        {item.admin1 && <span className="text-xs text-slate-400">({item.admin1})</span>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {item.country_code && (
+                          <span className="text-xs font-semibold uppercase text-sky-300">{item.country_code}</span>
+                        )}
+                        {item.country_code && (
+                          <img
+                            src={`https://flagsapi.com/${item.country_code}/shiny/16.png`}
+                            alt="flag"
+                            className="h-4 w-4 rounded-sm object-cover"
+                          />
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             <Button
               type="submit"
               disabled={loadingWeather}
@@ -691,7 +769,7 @@ export default function WeatherPage() {
                   type="button"
                   onClick={() => {
                     setQuery(fav.cityName)
-                    void searchCity(fav.cityName, false)
+                    void fetchWeatherForCity(fav.cityName, false)
                   }}
                   className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-3.5 py-1.5 text-sm font-medium text-sky-200 transition hover:bg-sky-400/20"
                 >
